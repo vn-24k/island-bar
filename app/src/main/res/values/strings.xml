@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">IslandBar</string>
+    <string name="channel_name">Barra permanente de atalhos</string>
+    <string name="channel_desc">Mantém os atalhos dos seus apps sempre disponíveis na cortina de notificações.</string>
+</resources>
