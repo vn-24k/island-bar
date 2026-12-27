@@ -246,9 +246,10 @@ class AccessActivity : Activity() {
                     found[id to pkg] = Entry(id, pkg, label, Target(local?.target?.activity, component))
                 }
             }
+            val remoteCount = found.values.count { it.target.remote != null }
             val description = when {
                 found.isNotEmpty() -> "${found.size} apps · " + (if (managed) "dentro do perfil de trabalho" else "perfil de trabalho") +
-                    (if (remote != null) " · Shizuku" else "") + (if (warnings.isEmpty()) "" else "\n" + warnings.first())
+                    (if (remote != null) " · $remoteCount via Shizuku" else "") + (if (warnings.isEmpty()) "" else "\n" + warnings.first())
                 warnings.isNotEmpty() -> warnings.joinToString(" ")
                 profiles.isEmpty() -> "O Android não mostrou o perfil de trabalho. Toque em Usar Shizuku."
                 else -> "Perfil encontrado, sem atalhos visíveis. Toque em Usar Shizuku."

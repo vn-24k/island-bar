@@ -56,14 +56,21 @@ adb shell input keyevent KEYCODE_HOME
 adb install --user 0 shizuku.apk
 adb shell monkey -p moe.shizuku.privileged.api -c android.intent.category.LAUNCHER 1
 sleep 5
-adb shell sh /sdcard/Android/data/moe.shizuku.privileged.api/start.sh
+adb shell 'pm_path=$(pm path moe.shizuku.privileged.api) && apk_path=${pm_path#package:} && $(dirname "$apk_path")/lib/*/libshizuku.so'
 sleep 5
 adb shell am force-stop --user 0 "$acesso"
 adb shell am start -W --user 0 -n "$entry"
 view 'Usar Shizuku$' tap
-view 'Allow all the time|Allow only this time|Allow$|Always allow' tap
+view 'Allow all the time|Allow only this time|^Allow$|Always allow|^While using the app$|^Only this time
 sleep 4
-view 'Shizuku ativo'
+view '[1-9][0-9]* via Shizuku'
+view 'Abrir IslandBar' tap
+sleep 3
+adb shell dumpsys activity activities | grep -E "ResumedActivity.* u$perfil $bar/\.MainActivity"
+echo 'Abertura pelo Shizuku validada'
+ tap
+sleep 4
+view '[1-9][0-9]* via Shizuku'
 view 'Abrir IslandBar' tap
 sleep 3
 adb shell dumpsys activity activities | grep -E "ResumedActivity.* u$perfil $bar/\.MainActivity"
