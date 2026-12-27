@@ -34,8 +34,15 @@ sleep 3
 adb shell dumpsys activity activities > atividades.txt
 grep -E 'ResumedActivity|topResumedActivity' atividades.txt
 grep -E "(ResumedActivity|topResumedActivity).* u$perfil br\.com\.itzreal\.islandbar/\.MainActivity" atividades.txt
-sleep 5
-adb shell cmd notification list | tee ativas.txt
+for segundo in $(seq 1 30); do
+  adb shell cmd notification list > ativas.txt
+  if grep -F "$perfil|$bar|2401|" ativas.txt; then
+    echo "Notificação encontrada na consulta $segundo"
+    break
+  fi
+  sleep 1
+done
+cat ativas.txt
 adb shell dumpsys notification | grep -i 'itzreal' | cut -c1-280 | head -25 || true
 adb shell dumpsys activity services "$bar" | grep -E 'ServiceRecord|isForeground|foregroundId' || true
 adb logcat -d -t 1800 | grep -E 'AndroidRuntime|islandbar.*(exception|rror)|Bad notification' | tail -30 || true
