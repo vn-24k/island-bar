@@ -1,0 +1,31 @@
+name: Validar acesso no Android 12
+on:
+  push:
+    branches: [verificar-perfil-android12]
+permissions:
+  contents: read
+jobs:
+  perfis:
+    runs-on: ubuntu-latest
+    timeout-minutes: 14
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Conferir os dois APKs publicados
+        run: |
+          url=https://github.com/vn-24k/island-bar/releases/download
+          curl -fLsS --retry 2 "$url/v1.0.0/IslandBar-v1.0.apk" -o bar.apk
+          curl -fLsS --retry 2 "$url/acesso-v1.1.0/Island-Acesso-1.1.apk" -o acesso.apk
+          echo '05b207794720521461298cdf88d9029fdd383316e52148755c26e7ae8a905a8b  bar.apk' | sha256sum -c
+          echo 'd42df17dad89b9ddc51d620aa1f2f74932f61de24c620c95a51f45211d2e68bd  acesso.apk' | sha256sum -c
+      - name: Habilitar emulador no runner
+        run: sudo chmod 666 /dev/kvm
+      - name: Testar abertura com duas cópias do mesmo app
+        uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: 31
+          arch: x86_64
+          target: google_apis
+          disable-animations: true
+          script: bash scripts/verificar-perfis-ci.sh
