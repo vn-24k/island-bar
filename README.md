@@ -1,37 +1,15 @@
-# IslandBar e Island Acesso
+# Island Acesso 2
 
-## Abrir apps quando a barra some
+[Baixar o APK](https://github.com/vn-24k/island-bar/releases/download/acesso-v2.0.0/Island-Acesso-2.0.apk) · [Verificações no Android](https://github.com/vn-24k/island-bar/actions/workflows/build-apk.yml)
 
-1. Instale [Island Acesso](https://github.com/vn-24k/island-bar/releases/download/acesso-v1.1.0/Island-Acesso-1.1.apk) **no perfil pessoal**. Mantenha a IslandBar e o perfil de trabalho instalados.
-2. Abra **Island Acesso**. Selecione o app desejado ou procure pelo nome. A lista exclui o perfil pessoal e preserva o perfil de cada atalho.
-3. Para recuperar a barra antiga, abra **IslandBar** pela lista. Se aparecer ativa sem notificação, pause e ative novamente. Confira também as permissões de notificação da IslandBar no perfil de trabalho.
+O **Island Acesso 2** pode ser instalado ao lado do primeiro Island Acesso. O perfil pessoal lista os aplicativos de trabalho visíveis. Se aberto dentro de um perfil de trabalho, exibe os próprios apps desse perfil. O botão **Atualizar** limpa a busca e refaz a consulta.
 
-Se o perfil estiver pausado ou bloqueado, use os controles do Android e volte para **Atualizar**. O botão **Abrir Island** procura o gerenciador no perfil pessoal e pode abrir os detalhes do aplicativo se o atalho não estiver disponível.
+Se a lista vier vazia, **Usar Shizuku** solicita uma autorização separada no aparelho. Ela dá ao app privilégios elevados pelo Shizuku. O serviço usa esses privilégios para identificar perfis gerenciados, listar atividades com atalho e abrir a atividade escolhida. A consulta pelo Shizuku pode apresentar o identificador de um pacote quando o nome e o ícone não estiverem disponíveis. Para revogar a autorização, use o gerenciador do Shizuku.
 
-O Android controla quais perfis e aplicativos ficam visíveis. O acesso não descongela pacotes nem altera políticas do administrador. Funciona sem conexão à internet.
+O botão **Abrir Island** procura o gerenciador instalado no perfil atual. Se não existir um atalho disponível, apresenta alternativas. O app não ativa perfis pausados, não desbloqueia o aparelho e não remove ou descongela pacotes. Nenhum acesso à internet é solicitado.
 
-### Compilação e verificação
-
-Com JDK 17, Android SDK 34 e Gradle 8.5, execute `gradle :app:assembleDebug :acesso:testDebugUnitTest :acesso:assembleDebug`. O módulo `acesso` tem identificador próprio e a distribuição de teste é assinada com a chave de depuração do ambiente de compilação. As melhorias de status e restauração no módulo original `app` exigem uma compilação com a chave original para atualizar a instalação existente.
-
-Para testar no aparelho, confirme que a cópia de trabalho de um app abre mesmo com a barra pausada, que a pausa do perfil impede o acesso e que o retorno ao app atualiza a lista. O arquivo SHA256SUMS acompanha o APK na página da versão.
+A compilação usa JDK 17, Android SDK 34 e Gradle 8.5. Execute `gradle :acesso:testDebugUnitTest :acesso:assembleRelease`. Esta distribuição de teste usa uma chave de depuração criada no ambiente de compilação. A versão 2 tem identificador próprio para não exigir a remoção de versões assinadas com outras chaves.
 
 ## IslandBar original
 
-
-Barra de atalhos na cortina de notificações do Android, pensada para ser clonada dentro do **Island (Perfil de Trabalho)**.
-
-## Recursos
-- **Notificação permanente (Foreground Service):** no Android 12, não pode ser dispensada deslizando para o lado.
-- **Até 10 atalhos diretos:** 5 na visualização recolhida e até 10 em duas linhas na visualização expandida, com ícones reais e nomes.
-- **Isolamento do Island:** instalado dentro do perfil de trabalho, enxerga e abre diretamente os apps do Island sem depender de atalhos externos.
-- **Auto-restauração e boot:** tenta iniciar ao reiniciar ou desbloquear o perfil de trabalho (`BOOT_COMPLETED`, `USER_UNLOCKED`) e se reagenda caso o app seja fechado nos Recentes.
-- **Zero internet e zero anúncios:** não declara permissão `INTERNET`.
-
-## Como instalar no Island
-1. Instale `IslandBar-v1.0.apk` no celular.
-2. Abra o **Island** → aba **Mainland** → selecione **IslandBar** → toque em **+** para clonar para dentro do Island.
-3. Abra a versão do **IslandBar com ícone de maleta**.
-4. Marque os apps do Island que quer na barra (até 10).
-5. Toque em **Liberar bateria** e confirme **Sem restrições**.
-6. Se quiser, pode desinstalar a cópia pessoal e manter só a do Island.
+Para recuperar a barra, abra **IslandBar** no perfil de trabalho e verifique se as notificações estão permitidas. Se estiver pausada, toque em **Ativar barra**. Mantenha o Island e os aplicativos originais instalados.

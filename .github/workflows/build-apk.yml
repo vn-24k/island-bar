@@ -27,16 +27,31 @@ jobs:
           gradle-version: '8.5'
 
       - name: Compilar e testar
-        run: gradle :app:assembleDebug :acesso:testDebugUnitTest :acesso:assembleDebug --no-daemon
+        run: gradle :app:assembleDebug :acesso:testDebugUnitTest :acesso:assembleRelease --no-daemon
 
       - name: Verificar assinatura e gerar resumo
         run: |
           mkdir -p dist
-          cp acesso/build/outputs/apk/debug/acesso-debug.apk dist/Island-Acesso-1.1.apk
+          cp acesso/build/outputs/apk/release/acesso-release.apk dist/Island-Acesso-2.0.apk
           signer=$(find "$ANDROID_HOME/build-tools" -name apksigner | sort -V | tail -1)
-          "$signer" verify --print-certs dist/Island-Acesso-1.1.apk
-          cd dist && sha256sum Island-Acesso-1.1.apk | tee SHA256SUMS
+          "$signer" verify --print-certs dist/Island-Acesso-2.0.apk
+          cd dist && sha256sum Island-Acesso-2.0.apk | tee SHA256SUMS
 
+      - name: Preparar emulador e aplicativos de teste
+        run: |
+          sudo chmod 666 /dev/kvm
+          cp dist/Island-Acesso-2.0.apk acesso.apk
+          curl -fLsS --retry 2 https://github.com/vn-24k/island-bar/releases/download/v1.0.0/IslandBar-v1.0.apk -o bar.apk
+          echo '05b207794720521461298cdf88d9029fdd383316e52148755c26e7ae8a905a8b  bar.apk' | sha256sum -c
+          curl -fLsS --retry 2 https://github.com/RikkaApps/Shizuku/releases/download/v13.6.0/shizuku-v13.6.0.r1086.2650830c-release.apk -o shizuku.apk
+      - name: Validar perfis e Shizuku
+        uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: 31
+          arch: x86_64
+          target: google_apis
+          disable-animations: true
+          script: bash scripts/teste-acesso-2.sh
       - name: Guardar APK
         uses: actions/upload-artifact@v4
         with:
@@ -47,12 +62,12 @@ jobs:
         if: github.ref == 'refs/heads/main'
         uses: softprops/action-gh-release@v2
         with:
-          tag_name: acesso-v1.1.0
+          tag_name: acesso-v2.0.0
           target_commitish: ${{ github.sha }}
-          name: Island Acesso 1.1
+          name: Island Acesso 2.0
           files: dist/*
           fail_on_unmatched_files: true
           overwrite_files: false
-          body: "Instale Island Acesso no perfil pessoal. Abra os aplicativos do perfil de trabalho mesmo sem a notificação. Mantenha a IslandBar existente instalada. O Android continua controlando a pausa, o desbloqueio e as restrições do perfil."
+          body: "Island Acesso 2 pode coexistir com a versão anterior. Se a consulta normal não encontrar os apps de trabalho, toque em Usar Shizuku e autorize somente se confiar no aplicativo. A lista mostra o perfil de cada app."
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}

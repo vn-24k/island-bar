@@ -1,6 +1,8 @@
 package br.com.itzreal.islandbar.acesso
 
 import android.app.Activity
+import android.content.ComponentName
+import android.app.AlertDialog
 import android.content.Intent
 import android.content.pm.LauncherActivityInfo
 import android.content.pm.LauncherApps
@@ -15,12 +17,18 @@ import android.view.*
 import android.widget.*
 import java.util.concurrent.Executors
 
-private typealias Row = Entry<LauncherActivityInfo, UserHandle>
+private data class Target(val activity: LauncherActivityInfo? = null, val remote: String? = null)
+private typealias Row = Entry<Target, Int>
 
 class AccessActivity : Activity() {
     private val launcher by lazy { getSystemService(LAUNCHER_APPS_SERVICE) as LauncherApps }
     private val users by lazy { getSystemService(USER_SERVICE) as UserManager }
     private val self = android.os.Process.myUserHandle()
+    private val managed by lazy { runCatching { users.isManagedProfile }.getOrDefault(false) }
+    private val selfId = self.hashCode()
+    private var preferBridge = false
+    private lateinit var bridge: Bridge
+    private lateinit var connect: Button
     private val executor = Executors.newSingleThreadExecutor()
     private val ink = Color.rgb(16, 34, 48)
     private val green = Color.rgb(0, 98, 79)
@@ -49,7 +57,7 @@ class AccessActivity : Activity() {
             setPadding(dp(18), dp(12), dp(18), 0)
             setBackgroundColor(Color.WHITE)
         }
-        body.addView(label("Island Acesso", 25f).apply { setTypeface(null, Typeface.BOLD) })
+        body.addView(label("Island Acesso 2", 23f).apply { setTypeface(null, Typeface.BOLD) })
         val actions = LinearLayout(this)
         fun addButton(title: String, action: () -> Unit) {
             actions.addView(Button(this).apply {
@@ -59,13 +67,28 @@ class AccessActivity : Activity() {
                 setOnClickListener { action() }
             }, LinearLayout.LayoutParams(0, -2, 1f))
         }
-        addButton("Abrir Island") {
-            val intent = packageManager.getLaunchIntentForPackage(ISLAND)
-                ?: Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.parse("package:$ISLAND"))
-            safely { startActivity(intent) }
+        addButton("Abrir Island") { openManager() }
+        addButton("Atualizar") {
+            search.text.clear()
+            refresh()
+            Toast.makeText(this, "Consultando os perfis…", Toast.LENGTH_SHORT).show()
         }
-        addButton("Atualizar") { refresh() }
         body.addView(actions)
+        connect = Button(this).apply {
+            text = "Usar Shizuku"
+            isAllCaps = false
+            setTextColor(green)
+            setOnClickListener {
+                if (bridge.service != null) {
+                    preferBridge = !preferBridge
+                    refresh()
+                } else {
+                    preferBridge = true
+                    bridge.connect(true)
+                }
+            }
+        }
+        body.addView(connect)
         message = label("", 15f)
         message.accessibilityLiveRegion = View.ACCESSIBILITY_LIVE_REGION_POLITE
         body.addView(message)
@@ -85,13 +108,24 @@ class AccessActivity : Activity() {
             adapter = rows
             setOnItemClickListener { _, _, index, _ ->
                 val row = shown.getOrNull(index) ?: return@setOnItemClickListener
-                if (row.profile != self && row.target.user == row.profile) safely {
-                    launcher.startMainActivity(row.target.componentName, row.profile, null, null)
-                }
+                openRow(row)
             }
         }
         body.addView(list, LinearLayout.LayoutParams(-1, 0, 1f))
         setContentView(body)
+        bridge = Bridge(this) { error ->
+            if (error != null) {
+                preferBridge = false
+                message.text = error
+                connect.text = "Usar Shizuku"
+                Toast.makeText(this, error, Toast.LENGTH_LONG).show()
+            } else {
+                preferBridge = true
+                search.text.clear()
+                refresh()
+            }
+        }
+        bridge.listen()
     }
 
     private fun safely(block: () -> Unit) {
@@ -108,52 +142,120 @@ class AccessActivity : Activity() {
 
     override fun onDestroy() {
         generation++
+        bridge.close()
         executor.shutdownNow()
         super.onDestroy()
     }
 
+    private fun openManager() {
+        for (pkg in listOf(ISLAND, "com.oasisfeng.island.fdroid")) {
+            val intent = runCatching { packageManager.getLaunchIntentForPackage(pkg) }.getOrNull()
+            if (intent != null && runCatching { startActivity(intent) }.isSuccess) return
+        }
+        val bar = all.filter { it.pkg == BAR }.singleOrNull()
+        AlertDialog.Builder(this)
+            .setTitle("Island sem atalho neste perfil")
+            .setMessage("O Android não disponibilizou o gerenciador aqui. Você pode abrir os aplicativos pela lista ou consultar as contas de trabalho.")
+            .setPositiveButton(if (bar != null) "Abrir IslandBar" else "Ver contas") { _, _ ->
+                if (bar != null) openRow(bar) else safely { startActivity(Intent(Settings.ACTION_SYNC_SETTINGS)) }
+            }
+            .setNegativeButton("Voltar", null).show()
+    }
+
+    private fun openRow(row: Row) {
+        val native = row.target.activity
+        if (native != null && (!preferBridge || row.target.remote == null)) {
+            if (native.user == self && !managed) return
+            try {
+                if (native.user == self) startActivity(Intent.makeMainActivity(native.componentName))
+                else launcher.startMainActivity(native.componentName, native.user, null, null)
+                return
+            } catch (_: RuntimeException) {
+                if (row.target.remote == null) {
+                    message.text = "A abertura normal falhou. Tente Usar Shizuku."
+                    return
+                }
+            }
+        }
+        val remote = row.target.remote ?: return
+        val service = bridge.service
+        if (service == null) {
+            message.text = "Conecte o Shizuku e atualize a lista."
+            return
+        }
+        message.text = "Abrindo ${row.label} no perfil ${row.profile}…"
+        executor.execute {
+            val error = runCatching { service.openApp(row.profile, remote) }.getOrNull()
+                ?: "Conexão interrompida. Atualize a lista."
+            runOnUiThread { if (!isDestroyed) message.text = error.ifEmpty { state } }
+        }
+    }
+
     private fun refresh() {
         val current = ++generation
+        val remote = if (preferBridge) bridge.service else null
+        connect.text = if (remote == null) "Usar Shizuku" else "Shizuku ativo · usar consulta normal"
         all = emptyList()
         state = "Consultando os perfis…"
         filter()
         executor.execute {
-            val found = mutableListOf<Row>()
-            var paused = false
-            var locked = false
-            var denied = false
-            var count = 0
-            try {
-                val profiles = launcher.profiles.filter { it != self }
-                count = profiles.size
-                for (profile in profiles) {
-                    try {
-                        if (users.isQuietModeEnabled(profile)) {
-                            paused = true
-                            continue
-                        }
-                        if (!users.isUserUnlocked(profile)) {
-                            locked = true
-                            continue
-                        }
-                        for (info in launcher.getActivityList(null, profile)) {
-                            val component = info.componentName
-                            if (info.user != profile || component.packageName == packageName ||
-                                component.className == "android.app.AppDetailsActivity") continue
-                            val title = runCatching { info.label.toString() }.getOrDefault(component.packageName)
-                            found.add(Entry(profile, component.packageName, title, info))
-                        }
-                    } catch (_: RuntimeException) { denied = true }
+            val found = linkedMapOf<Pair<Int,String>, Row>()
+            val warnings = linkedSetOf<String>()
+            val profiles = linkedSetOf<UserHandle>()
+            if (managed) profiles.add(self)
+            runCatching { profiles.addAll(launcher.profiles) }
+            runCatching { profiles.addAll(users.userProfiles) }
+            if (!managed) profiles.remove(self)
+            for (profile in profiles) {
+                if (runCatching { users.isQuietModeEnabled(profile) }.getOrNull() == true) {
+                    warnings.add("Perfil pausado. Ative os apps de trabalho.")
+                    continue
                 }
-            } catch (_: RuntimeException) { denied = true }
+                if (runCatching { users.isUserUnlocked(profile) }.getOrNull() == false) {
+                    warnings.add("Desbloqueie o perfil de trabalho.")
+                    continue
+                }
+                val apps = runCatching { launcher.getActivityList(null, profile) }.getOrNull()
+                if (apps == null) {
+                    warnings.add("Consulta normal limitada pelo Android.")
+                    continue
+                }
+                for (info in apps) {
+                    val pkg = info.componentName.packageName
+                    if (info.user != profile || pkg == packageName || pkg == "br.com.itzreal.islandbar.acesso" ||
+                        info.componentName.className == "android.app.AppDetailsActivity") continue
+                    val label = runCatching { info.label.toString() }.getOrDefault(pkg)
+                    val id = profile.hashCode()
+                    found[id to pkg] = Entry(id, pkg, label, Target(info))
+                }
+            }
+            if (remote != null) {
+                val data = runCatching { remote.catalog() }.getOrNull()
+                if (data == null) warnings.add("Shizuku desconectado.")
+                for (line in data.orEmpty().lines()) {
+                    val id = line.substringBefore('\t').toIntOrNull()
+                    if (id == null) { if (line.isNotBlank()) warnings.add(line); continue }
+                    if (id == selfId && !managed) continue
+                    val component = line.substringAfter('\t')
+                    val pkg = ComponentName.unflattenFromString(component)?.packageName ?: continue
+                    if (pkg == packageName || pkg == "br.com.itzreal.islandbar.acesso") continue
+                    val local = found[id to pkg]
+                    val label = local?.label ?: runCatching {
+                        packageManager.getApplicationLabel(packageManager.getApplicationInfo(pkg, 0)).toString()
+                    }.getOrDefault(pkg)
+                    found[id to pkg] = Entry(id, pkg, label, Target(local?.target?.activity, component))
+                }
+            }
             val description = when {
-                denied -> status(count.coerceAtLeast(1), paused, locked, true)
-                count > 0 && found.isEmpty() && !paused && !locked -> "Nenhum app visível. Verifique o perfil no Island."
-                else -> status(count, paused, locked, false)
+                found.isNotEmpty() -> "${found.size} apps · " + (if (managed) "dentro do perfil de trabalho" else "perfil de trabalho") +
+                    (if (remote != null) " · Shizuku" else "") + (if (warnings.isEmpty()) "" else "\n" + warnings.first())
+                warnings.isNotEmpty() -> warnings.joinToString(" ")
+                profiles.isEmpty() -> "O Android não mostrou o perfil de trabalho. Toque em Usar Shizuku."
+                else -> "Perfil encontrado, sem atalhos visíveis. Toque em Usar Shizuku."
             }
             runOnUiThread {
                 if (current == generation && !isDestroyed) {
-                    all = found
+                    all = found.values.toList()
                     state = description
                     filter()
                 }
@@ -162,8 +264,9 @@ class AccessActivity : Activity() {
     }
 
     private fun filter() {
-        shown = catalog(self, all, search.text.toString())
+        shown = catalog(selfId, all, search.text.toString(), managed)
         rows.notifyDataSetChanged()
+        search.isEnabled = all.isNotEmpty()
         message.text = if (shown.isEmpty() && all.isNotEmpty()) "Nenhum app encontrado para essa busca." else state
     }
 
@@ -178,11 +281,11 @@ class AccessActivity : Activity() {
                 compoundDrawablePadding = dp(12)
                 minHeight = dp(64)
             }
-            val serial = runCatching { users.getSerialNumberForUser(row.profile) }.getOrDefault(-1L)
+            val serial = row.profile
             val name = if (row.pkg == BAR) "Abrir IslandBar" else row.label
             cell.text = if (serial >= 0) "$name  ·  Perfil $serial" else name
             cell.setTextColor(if (row.pkg == BAR) green else ink)
-            val icon = runCatching { row.target.getBadgedIcon(0) }.getOrNull()
+            val icon = runCatching { row.target.activity?.getBadgedIcon(0) ?: packageManager.getApplicationIcon(row.pkg) }.getOrNull()
             icon?.setBounds(0, 0, dp(36), dp(36))
             cell.setCompoundDrawablesRelative(icon, null, null, null)
             return cell
