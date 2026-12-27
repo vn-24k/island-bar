@@ -61,14 +61,7 @@ sleep 5
 adb shell am force-stop --user 0 "$acesso"
 adb shell am start -W --user 0 -n "$entry"
 view 'Usar Shizuku$' tap
-view 'Allow all the time|Allow only this time|^Allow$|Always allow|^While using the app$|^Only this time
-sleep 4
-view '[1-9][0-9]* via Shizuku'
-view 'Abrir IslandBar' tap
-sleep 3
-adb shell dumpsys activity activities | grep -E "ResumedActivity.* u$perfil $bar/\.MainActivity"
-echo 'Abertura pelo Shizuku validada'
- tap
+view 'Allow all the time|Allow only this time|^Allow$|Always allow|^While using the app$|^Only this time$' tap
 sleep 4
 view '[1-9][0-9]* via Shizuku'
 view 'Abrir IslandBar' tap
