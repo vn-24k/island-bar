@@ -34,6 +34,26 @@ sleep 3
 adb shell dumpsys activity activities > atividades.txt
 grep -E 'ResumedActivity|topResumedActivity' atividades.txt
 grep -E "(ResumedActivity|topResumedActivity).* u$perfil br\.com\.itzreal\.islandbar/\.MainActivity" atividades.txt
-adb shell dumpsys notification > notificacoes.txt
-grep -E "NotificationRecord.*pkg=br\.com\.itzreal\.islandbar .*user=UserHandle\\{$perfil\\}.*id=2401" notificacoes.txt
-echo "Validado no perfil de trabalho $perfil"
+sleep 5
+adb shell cmd notification list | tee ativas.txt
+adb shell dumpsys notification | grep -i 'itzreal' | cut -c1-280 | head -25 || true
+adb shell dumpsys activity services "$bar" | grep -E 'ServiceRecord|isForeground|foregroundId' || true
+adb logcat -d -t 1800 | grep -E 'AndroidRuntime|islandbar.*(exception|rror)|Bad notification' | tail -30 || true
+adb shell am force-stop --user "$perfil" "$bar"
+adb shell am start -W --user 0 -n "$acesso/.AccessActivity"
+sleep 2
+adb shell uiautomator dump /sdcard/clock.xml
+adb pull /sdcard/clock.xml clock.xml
+python3 - <<'PY'
+import subprocess,re,xml.etree.ElementTree as ET
+clock = next(n for n in ET.parse("clock.xml").iter("node") if n.get("text","").startswith("Clock "))
+x,y,r,b=map(int,re.findall(r'\d+',clock.get("bounds")))
+subprocess.run(["adb","shell","input","tap",str((x+r)//2),str((y+b)//2)],check=True)
+PY
+sleep 3
+adb shell dumpsys activity activities > relogio.txt
+grep 'ResumedActivity' relogio.txt
+grep -E "ResumedActivity.* u$perfil [^ ]*deskclock/" relogio.txt
+echo "Relógio de trabalho aberto com a barra desligada"
+grep -F "$perfil|$bar|2401|" ativas.txt
+echo "Notificação confirmada no perfil $perfil"
