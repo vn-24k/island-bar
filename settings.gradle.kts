@@ -14,3 +14,4 @@ dependencyResolutionManagement {
 }
 rootProject.name = "IslandBar"
 include(":app")
+include(":acesso")

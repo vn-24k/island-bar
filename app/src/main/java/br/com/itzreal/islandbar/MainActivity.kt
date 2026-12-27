@@ -1,6 +1,7 @@
 package br.com.itzreal.islandbar
 
 import android.Manifest
+import android.app.NotificationManager
 import android.annotation.SuppressLint
 import android.content.Context
 import android.content.Intent
@@ -102,14 +103,23 @@ class MainActivity : AppCompatActivity() {
         }
 
         updateCountersAndUi()
-        if (Prefs.isEnabled(this)) {
-            startOrRefreshService()
-        }
+    }
+
+    private val notifications by lazy {
+        getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
+    }
+
+    private fun canNotify() = notifications.areNotificationsEnabled() &&
+        notifications.getNotificationChannel(IslandBarService.CHANNEL_ID)?.importance != NotificationManager.IMPORTANCE_NONE
+
+    private fun isPublished() = notifications.activeNotifications.any {
+        it.id == IslandBarService.NOTIFICATION_ID
     }
 
     override fun onResume() {
         super.onResume()
-        updateBatteryButton()
+        updateCountersAndUi()
+        if (Prefs.isEnabled(this) && canNotify() && !isPublished()) startOrRefreshService()
     }
 
     private fun requestNotifPermissionIfNeeded() {
@@ -163,6 +173,7 @@ class MainActivity : AppCompatActivity() {
         }
         try {
             ContextCompat.startForegroundService(this, intent)
+            tvStatus.postDelayed({ if (!isDestroyed) updateCountersAndUi() }, 1200L)
         } catch (e: Exception) {
             Toast.makeText(this, "Erro ao iniciar barra: ${e.message}", Toast.LENGTH_SHORT).show()
         }
@@ -171,12 +182,30 @@ class MainActivity : AppCompatActivity() {
     private fun updateCountersAndUi() {
         val enabled = Prefs.isEnabled(this)
         if (enabled) {
-            tvStatus.text = "Status: Ativa na cortina (permanente)"
-            tvStatus.setTextColor(0xFF10B981.toInt())
+            val allowed = canNotify()
+            val published = allowed && isPublished()
+            tvStatus.text = when {
+                !allowed -> "Notificações bloqueadas. Toque para abrir os ajustes."
+                published -> "Barra ativa na cortina"
+                else -> "Barra ausente. Toque para restaurar."
+            }
+            tvStatus.setTextColor(if (published) 0xFF10B981.toInt() else 0xFFF59E0B.toInt())
+            tvStatus.setOnClickListener {
+                if (!canNotify()) {
+                    val settings = Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS)
+                        .putExtra(Settings.EXTRA_APP_PACKAGE, packageName)
+                    runCatching { startActivity(settings) }.onFailure {
+                        Toast.makeText(this, "Confira as notificações nas configurações do Android.", Toast.LENGTH_LONG).show()
+                    }
+                } else if (!isPublished()) startOrRefreshService()
+            }
+            tvStatus.isClickable = !published
             btnToggleService.text = "Pausar barra"
             btnToggleService.setBackgroundColor(0xFFDC2626.toInt())
         } else {
-            tvStatus.text = "Status: Pausada"
+            tvStatus.setOnClickListener(null)
+            tvStatus.isClickable = false
+            tvStatus.text = "Barra pausada"
             tvStatus.setTextColor(0xFFF59E0B.toInt())
             btnToggleService.text = "Ativar barra"
             btnToggleService.setBackgroundColor(0xFF10B981.toInt())

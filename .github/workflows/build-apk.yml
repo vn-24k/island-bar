@@ -26,27 +26,33 @@ jobs:
         with:
           gradle-version: '8.5'
 
-      - name: Build Debug APK
-        run: gradle assembleDebug --no-daemon
+      - name: Compilar e testar
+        run: gradle :app:assembleDebug :acesso:testDebugUnitTest :acesso:assembleDebug --no-daemon
 
-      - name: Rename APK
+      - name: Verificar assinatura e gerar resumo
         run: |
           mkdir -p dist
-          cp app/build/outputs/apk/debug/app-debug.apk dist/IslandBar-v1.0.apk
-          ls -lh dist/IslandBar-v1.0.apk
+          cp acesso/build/outputs/apk/debug/acesso-debug.apk dist/Island-Acesso-1.1.apk
+          signer=$(find "$ANDROID_HOME/build-tools" -name apksigner | sort -V | tail -1)
+          "$signer" verify --print-certs dist/Island-Acesso-1.1.apk
+          cd dist && sha256sum Island-Acesso-1.1.apk | tee SHA256SUMS
 
-      - name: Upload APK Artifact
+      - name: Guardar APK
         uses: actions/upload-artifact@v4
         with:
-          name: IslandBar-APK
-          path: dist/IslandBar-v1.0.apk
+          name: Island-Acesso
+          path: dist/
 
-      - name: Publish Release
+      - name: Publicar acesso independente
+        if: github.ref == 'refs/heads/main'
         uses: softprops/action-gh-release@v2
         with:
-          tag_name: v1.0.0
-          name: IslandBar v1.0.0
-          files: dist/IslandBar-v1.0.apk
-          body: "APK leve para fixar uma cortina permanente de atalhos dos apps do Island na barra de notificações (Android 8 a 13+, otimizado para Android 12)."
+          tag_name: acesso-v1.1.0
+          target_commitish: ${{ github.sha }}
+          name: Island Acesso 1.1
+          files: dist/*
+          fail_on_unmatched_files: true
+          overwrite_files: false
+          body: "Instale Island Acesso no perfil pessoal. Abra os aplicativos do perfil de trabalho mesmo sem a notificação. Mantenha a IslandBar existente instalada. O Android continua controlando a pausa, o desbloqueio e as restrições do perfil."
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
